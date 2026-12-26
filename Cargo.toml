@@ -1,8 +1,9 @@
 [package]
 name = "lau-construct-cli"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-description = "CLI toolkit for managing a PLATO construct — status, inspect, deploy, debug."
+description = "Library of data types that render as ASCII status panels, with an in-memory room deployment list, for a PLATO construct"
+exclude = ["AGENT.md", "CLAUDE.md", "memory/"]
 license = "MIT"
 repository = "https://github.com/SuperInstance/lau-construct-cli"
 

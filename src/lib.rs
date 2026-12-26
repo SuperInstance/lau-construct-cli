@@ -49,6 +49,14 @@ pub trait Render {
 // Helpers
 // =============================================================================
 
+/// Control characters in outside text are shown as spaces, so that a name
+/// cannot add lines to a panel or send commands to the terminal.
+fn clean(s: &str) -> String {
+    s.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
+
 fn render_bar(fraction: f64, width: usize) -> String {
     let fraction = fraction.clamp(0.0, 1.0);
     let filled = (fraction * width as f64).round() as usize;
@@ -109,7 +117,7 @@ impl Render for RoomStatus {
              | Deadband: {:<18.2} |\n\
              | Tiles: {:<21} |\n\
              +------------------------------+",
-            self.id,
+            clean(&self.id),
             self.ensign_state.render(),
             self.gravity,
             self.deadband,
@@ -145,6 +153,8 @@ impl Render for ConservationStatus {
     fn render(&self) -> String {
         let pct = if self.total_budget > 0.0 {
             self.total_spent / self.total_budget
+        } else if self.total_spent > 0.0 {
+            1.0
         } else {
             0.0
         };
@@ -180,7 +190,11 @@ pub struct ProviderStatus {
 
 impl Render for ProviderStatus {
     fn render(&self) -> String {
-        let avail = if self.available { "AVAILABLE" } else { "OFFLINE  " };
+        let avail = if self.available {
+            "AVAILABLE"
+        } else {
+            "OFFLINE  "
+        };
         format!(
             "+------------------------------+\n\
              | Provider: {:<18} |\n\
@@ -188,10 +202,10 @@ impl Render for ProviderStatus {
              | Budget: {:<20.2} |\n\
              | Models: {:<20} |\n\
              +------------------------------+",
-            self.name,
+            clean(&self.name),
             avail,
             self.budget_remaining,
-            self.models.join(", ")
+            clean(&self.models.join(", "))
         )
     }
 }
@@ -220,7 +234,9 @@ impl Render for PortStatus {
              | State: {:<21} |\n\
              | Pending: {:<19} |\n\
              +------------------------------+",
-            self.name, conn, self.messages_pending
+            clean(&self.name),
+            conn,
+            self.messages_pending
         )
     }
 }
@@ -350,7 +366,9 @@ impl Render for Tile {
     fn render(&self) -> String {
         format!(
             "[{:>8}] {:<20} | {}",
-            self.timestamp, self.id, self.content
+            self.timestamp,
+            clean(&self.id),
+            clean(&self.content)
         )
     }
 }
@@ -460,7 +478,9 @@ impl Render for PenroseCorrelation {
     fn render(&self) -> String {
         format!(
             "{} <-> {} : {:.4}",
-            self.tile_a, self.tile_b, self.correlation
+            clean(&self.tile_a),
+            clean(&self.tile_b),
+            self.correlation
         )
     }
 }
@@ -492,13 +512,10 @@ impl Render for RoomInspection {
         out.push_str("+========================================+\n");
         out.push_str(&format!(
             "| ROOM INSPECTION: {:<22}|\n",
-            self.room_config.room_id
+            clean(&self.room_config.room_id)
         ));
         out.push_str("+========================================+\n");
-        out.push_str(&format!(
-            "| Ensign: {:<30}|\n",
-            self.ensign_status.render()
-        ));
+        out.push_str(&format!("| Ensign: {:<30}|\n", self.ensign_status.render()));
         out.push_str(&format!(
             "| Gravity: [{:>6.2}, {:>6.2}, {:>6.2}]       |\n",
             self.gravity_vector[0], self.gravity_vector[1], self.gravity_vector[2]
@@ -564,30 +581,33 @@ impl ConstructInspector {
     /// If the room is not known, returns a default offline inspection.
     #[must_use]
     pub fn inspect_room(&self, room_id: &str) -> RoomInspection {
-        self.known_rooms.get(room_id).cloned().unwrap_or_else(|| RoomInspection {
-            room_config: RoomConfig {
-                room_id: room_id.to_string(),
-                dimensions: [0.0, 0.0, 0.0],
-                max_tiles: 0,
-                gravity_setting: 0.0,
-            },
-            ensign_status: EnsignState::Offline,
-            recent_tiles: Vec::new(),
-            gravity_vector: [0.0, 0.0, 0.0],
-            deadband_status: DeadbandStatus {
-                active: false,
-                lower_bound: 0.0,
-                upper_bound: 0.0,
-                current_value: 0.0,
-            },
-            provenance_entries: Vec::new(),
-            circuit_status: CircuitStatus {
-                state: CircuitState::Open,
-                load: 0.0,
-                temperature: 0.0,
-            },
-            penrose_correlations: Vec::new(),
-        })
+        self.known_rooms
+            .get(room_id)
+            .cloned()
+            .unwrap_or_else(|| RoomInspection {
+                room_config: RoomConfig {
+                    room_id: room_id.to_string(),
+                    dimensions: [0.0, 0.0, 0.0],
+                    max_tiles: 0,
+                    gravity_setting: 0.0,
+                },
+                ensign_status: EnsignState::Offline,
+                recent_tiles: Vec::new(),
+                gravity_vector: [0.0, 0.0, 0.0],
+                deadband_status: DeadbandStatus {
+                    active: false,
+                    lower_bound: 0.0,
+                    upper_bound: 0.0,
+                    current_value: 0.0,
+                },
+                provenance_entries: Vec::new(),
+                circuit_status: CircuitStatus {
+                    state: CircuitState::Open,
+                    load: 0.0,
+                    temperature: 0.0,
+                },
+                penrose_correlations: Vec::new(),
+            })
     }
 }
 
@@ -640,7 +660,7 @@ impl Render for Deployment {
             .manifest
             .ensign_profile
             .as_ref()
-            .map_or_else(|| "none".to_string(), |p| p.profile_name.clone());
+            .map_or_else(|| "none".to_string(), |p| clean(&p.profile_name));
         format!(
             "+------------------------------+\n\
              | Deployment: {:<16} |\n\
@@ -648,7 +668,10 @@ impl Render for Deployment {
              | Ensign: {:<20} |\n\
              | At: {:<24} |\n\
              +------------------------------+",
-            self.room_id, self.room_id, ensign, self.deployed_at
+            clean(&self.room_id),
+            clean(&self.room_id),
+            ensign,
+            clean(&self.deployed_at)
         )
     }
 }
@@ -684,13 +707,23 @@ impl ConstructDeployer {
                 "room_id cannot be empty".to_string(),
             ));
         }
+        if config.dimensions.iter().any(|d| !d.is_finite() || *d < 0.0)
+            || !config.gravity_setting.is_finite()
+        {
+            return Err(DeployError::InvalidConfig(
+                "dimensions must be finite and not negative, gravity finite".to_string(),
+            ));
+        }
         if self.deployments.contains_key(&config.room_id) {
             return Err(DeployError::AlreadyExists(config.room_id.clone()));
         }
         let deployment = Deployment {
             room_id: config.room_id.clone(),
             manifest: config,
-            deployed_at: "now".to_string(),
+            // Seconds since the Unix epoch.
+            deployed_at: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or_else(|_| "unknown".to_string(), |d| d.as_secs().to_string()),
         };
         let id = deployment.room_id.clone();
         self.deployments.insert(id.clone(), deployment);
@@ -730,7 +763,9 @@ impl ConstructDeployer {
     /// List all current deployments.
     #[must_use]
     pub fn list_deployments(&self) -> Vec<Deployment> {
-        self.deployments.values().cloned().collect()
+        let mut list: Vec<Deployment> = self.deployments.values().cloned().collect();
+        list.sort_by(|a, b| a.room_id.cmp(&b.room_id));
+        list
     }
 }
 
@@ -757,7 +792,11 @@ impl Render for TraceStep {
     fn render(&self) -> String {
         format!(
             "[{:>8}] {:<12} {:<16} {:>4}ms {:>6.2}J",
-            self.timestamp, self.agent, self.action, self.duration_ms, self.energy_cost
+            self.timestamp,
+            clean(&self.agent),
+            clean(&self.action),
+            self.duration_ms,
+            self.energy_cost
         )
     }
 }
@@ -779,7 +818,13 @@ pub struct ConservationReport {
 
 impl Render for ConservationReport {
     fn render(&self) -> String {
-        let status = if self.law_holds { "PASS" } else { "FAIL" };
+        let status = if self.law_holds {
+            "PASS"
+        } else if self.total_in == 0.0 && self.total_out == 0.0 {
+            "UNKNOWN"
+        } else {
+            "FAIL"
+        };
         format!(
             "+------------------------------+\n\
              | CONSERVATION REPORT: {:<9} |\n\
@@ -798,63 +843,66 @@ impl Render for ConservationReport {
 // =============================================================================
 
 /// Debug tools for the construct.
+/// Holds the trace steps and energy flows that the caller records.
+/// It does not watch a running system.
 #[derive(Debug, Clone, Default)]
-pub struct ConstructDebug;
+pub struct ConstructDebug {
+    traces: HashMap<String, Vec<TraceStep>>,
+    flow: Option<(f64, f64)>,
+}
+
+/// Largest accepted difference between recorded input and output.
+const TOLERANCE: f64 = 0.01;
 
 impl ConstructDebug {
-    /// Create a new debug toolkit.
     #[must_use]
     pub fn new() -> Self {
-        Self
+        Self::default()
     }
 
-    /// Trace a message through the system.
+    /// Adds one step to the trace of a message.
+    pub fn record_step(&mut self, msg_id: &str, step: TraceStep) {
+        self.traces
+            .entry(msg_id.to_string())
+            .or_default()
+            .push(step);
+    }
+
+    /// Adds energy that went in and out. Returns false, and records nothing,
+    /// if an amount is negative or a total would not be finite.
+    pub fn record_flow(&mut self, total_in: f64, total_out: f64) -> bool {
+        let (a, b) = self.flow.unwrap_or((0.0, 0.0));
+        let ok = total_in >= 0.0
+            && total_out >= 0.0
+            && (a + total_in).is_finite()
+            && (b + total_out).is_finite();
+        if ok {
+            self.flow = Some((a + total_in, b + total_out));
+        }
+        ok
+    }
+
+    /// The recorded steps of a message; empty if none were recorded.
     #[must_use]
     pub fn trace_message(&self, msg_id: &str) -> Vec<TraceStep> {
-        if msg_id.is_empty() {
-            return Vec::new();
-        }
-        vec![
-            TraceStep {
-                timestamp: 1_000,
-                agent: "router".to_string(),
-                action: "receive".to_string(),
-                duration_ms: 5,
-                energy_cost: 0.1,
-            },
-            TraceStep {
-                timestamp: 1_001,
-                agent: "processor".to_string(),
-                action: "transform".to_string(),
-                duration_ms: 12,
-                energy_cost: 0.5,
-            },
-            TraceStep {
-                timestamp: 1_002,
-                agent: "emitter".to_string(),
-                action: "dispatch".to_string(),
-                duration_ms: 3,
-                energy_cost: 0.05,
-            },
-        ]
+        self.traces.get(msg_id).cloned().unwrap_or_default()
     }
 
-    /// Verify conservation laws.
+    /// Compares recorded input with recorded output. With nothing recorded,
+    /// `law_holds` is false and the report renders as UNKNOWN.
     #[must_use]
     pub fn verify_conservation(&self) -> ConservationReport {
+        let (total_in, total_out) = self.flow.unwrap_or((0.0, 0.0));
+        let discrepancy = (total_in - total_out).abs();
         ConservationReport {
-            law_holds: true,
-            total_in: 1_000.0,
-            total_out: 999.999,
-            discrepancy: 0.001,
-            tolerance: 0.01,
+            law_holds: self.flow.is_some() && discrepancy <= TOLERANCE,
+            total_in,
+            total_out,
+            discrepancy,
+            tolerance: TOLERANCE,
         }
     }
 }
-
-// =============================================================================
-// Tests
-// =============================================================================
 
 #[cfg(test)]
 mod tests {
@@ -1801,11 +1849,22 @@ mod tests {
     #[test]
     fn test_construct_debug_trace_message() {
         let debug = ConstructDebug::new();
+        let mut debug = debug;
+        for agent in ["router", "processor"] {
+            debug.record_step(
+                "msg-1",
+                TraceStep {
+                    timestamp: 1,
+                    agent: agent.to_string(),
+                    action: "receive".to_string(),
+                    duration_ms: 1,
+                    energy_cost: 0.1,
+                },
+            );
+        }
         let trace = debug.trace_message("msg-1");
-        assert_eq!(trace.len(), 3);
-        assert_eq!(trace[0].agent, "router");
+        assert_eq!(trace.len(), 2);
         assert_eq!(trace[1].agent, "processor");
-        assert_eq!(trace[2].agent, "emitter");
     }
 
     #[test]
@@ -1818,16 +1877,20 @@ mod tests {
     #[test]
     fn test_construct_debug_verify_conservation() {
         let debug = ConstructDebug::new();
-        let report = debug.verify_conservation();
-        assert!(report.law_holds);
-        assert!(report.discrepancy <= report.tolerance);
+        assert!(!debug.verify_conservation().law_holds);
+        let mut debug = debug;
+        assert!(debug.record_flow(10.0, 9.999));
+        assert!(debug.verify_conservation().law_holds);
+        assert!(debug.record_flow(5.0, 1.0));
+        assert!(!debug.verify_conservation().law_holds);
+        assert!(!debug.record_flow(f64::NAN, 0.0));
     }
 
     #[test]
     fn test_construct_debug_default() {
         let debug: ConstructDebug = Default::default();
         let report = debug.verify_conservation();
-        assert!(report.law_holds);
+        assert!(!report.law_holds);
     }
 
     // -------------------------------------------------------------------------

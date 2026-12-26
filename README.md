@@ -1,6 +1,6 @@
 # lau-construct-cli
 
-**CLI toolkit for managing a PLATO construct — status dashboards, room inspection, deployment, and debug tracing, all rendered as ASCII art.**
+**Data types that render as ASCII panels, and an in-memory room deployment list, for building a PLATO construct CLI.** It is a library: there is no command, and it shows only what you give it.
 
 A Rust library providing the data types and rendering primitives you'd need to build a CLI for the LAU Construct system. Every major type implements a `Render` trait that produces ASCII dashboard panels, making it trivial to build terminal-based status views, inspection tools, and deployment managers.
 
@@ -13,7 +13,7 @@ A Rust library providing the data types and rendering primitives you'd need to b
 1. **Status Dashboard** (`ConstructStatus`) — aggregate view of rooms, conservation, providers, and ports
 2. **Room Inspector** (`ConstructInspector`) — deep inspection of individual rooms (tiles, gravity, deadband, provenance, circuits, correlations)
 3. **Deployer** (`ConstructDeployer`) — deploy rooms and ensign profiles with manifest-based configuration
-4. **Debugger** (`ConstructDebug`) — trace messages through the system and verify conservation laws
+4. **Debugger** (`ConstructDebug`) — keep the trace steps and energy flows you record, and compare input with output
 
 Everything renders as ASCII box-drawing panels suitable for terminal output.
 
@@ -23,7 +23,7 @@ Everything renders as ASCII box-drawing panels suitable for terminal output.
 
 Every displayable type implements the `Render` trait:
 
-```rust
+```rust,ignore
 pub trait Render {
     fn render(&self) -> String;  // Returns ASCII dashboard string
 }
@@ -37,7 +37,7 @@ This means you can compose complex dashboards by nesting rendered panels. A `Con
 
 ```toml
 [dependencies]
-lau-construct-cli = "0.1"
+lau-construct-cli = "0.2"
 ```
 
 Or:
@@ -61,7 +61,7 @@ use lau_construct_cli::{
     EnsignState, PortStatus, ProviderStatus,
     ConstructInspector, RoomInspection, RoomConfig,
     ConstructDeployer, RoomManifest, EnsignProfile,
-    ConstructDebug,
+    ConstructDebug, TraceStep, Render,
 };
 
 fn main() {
@@ -118,14 +118,25 @@ fn main() {
     };
     deployer.deploy_ensign(&id, profile).unwrap();
 
-    // 6. Debug: trace a message
-    let debug = ConstructDebug::new();
+    // 6. Debug: record a step, then read the trace back
+    let mut debug = ConstructDebug::new();
+    debug.record_step(
+        "msg-42",
+        TraceStep {
+            timestamp: 1,
+            agent: "router".to_string(),
+            action: "receive".to_string(),
+            duration_ms: 5,
+            energy_cost: 0.1,
+        },
+    );
     let trace = debug.trace_message("msg-42");
     for step in &trace {
         println!("{}", step.render());
     }
 
     // 7. Verify conservation
+    assert!(debug.record_flow(1000.0, 999.999));
     let report = debug.verify_conservation();
     println!("{}", report.render());
 }
@@ -141,7 +152,7 @@ fn main() {
 
 The top-level dashboard.
 
-```rust
+```rust,ignore
 pub struct ConstructStatus {
     pub rooms: Vec<RoomStatus>,
     pub conservation: ConservationStatus,
@@ -156,7 +167,7 @@ Implements `Render` → full ASCII dashboard with sections for rooms, conservati
 
 #### `RoomStatus`
 
-```rust
+```rust,ignore
 pub struct RoomStatus {
     pub id: String,
     pub ensign_state: EnsignState,
@@ -177,7 +188,7 @@ pub struct RoomStatus {
 
 #### `ConservationStatus`
 
-```rust
+```rust,ignore
 pub struct ConservationStatus {
     pub total_budget: f64,
     pub total_spent: f64,
@@ -189,7 +200,7 @@ Renders with a progress bar (`[##########----------]`).
 
 #### `ProviderStatus`
 
-```rust
+```rust,ignore
 pub struct ProviderStatus {
     pub name: String,
     pub available: bool,
@@ -200,7 +211,7 @@ pub struct ProviderStatus {
 
 #### `PortStatus`
 
-```rust
+```rust,ignore
 pub struct PortStatus {
     pub name: String,
     pub connected: bool,
@@ -222,7 +233,7 @@ pub struct PortStatus {
 
 Deep inspection result for a single room.
 
-```rust
+```rust,ignore
 pub struct RoomInspection {
     pub room_config: RoomConfig,
     pub ensign_status: EnsignState,
@@ -239,7 +250,7 @@ Implements `Render` → full inspection panel with tiles, deadband, circuit, and
 
 #### `RoomConfig`
 
-```rust
+```rust,ignore
 pub struct RoomConfig {
     pub room_id: String,
     pub dimensions: [f64; 3],
@@ -250,7 +261,7 @@ pub struct RoomConfig {
 
 #### `Tile`
 
-```rust
+```rust,ignore
 pub struct Tile {
     pub id: String,
     pub content: String,
@@ -262,7 +273,7 @@ Renders as `[timestamp] id | content`.
 
 #### `DeadbandStatus`
 
-```rust
+```rust,ignore
 pub struct DeadbandStatus {
     pub active: bool,
     pub lower_bound: f64,
@@ -273,7 +284,7 @@ pub struct DeadbandStatus {
 
 #### `CircuitState` / `CircuitStatus`
 
-```rust
+```rust,ignore
 pub enum CircuitState { Open, Closed, Tripped, Maintenance }
 pub struct CircuitStatus {
     pub state: CircuitState,
@@ -284,7 +295,7 @@ pub struct CircuitStatus {
 
 #### `PenroseCorrelation`
 
-```rust
+```rust,ignore
 pub struct PenroseCorrelation {
     pub tile_a: String,
     pub tile_b: String,
@@ -296,7 +307,7 @@ Renders as `tile_a <-> tile_b : 0.9500`.
 
 #### `ProvenanceEntry`
 
-```rust
+```rust,ignore
 pub struct ProvenanceEntry {
     pub source: String,
     pub action: String,
@@ -313,13 +324,13 @@ pub struct ProvenanceEntry {
 |--------|---------|-------------|
 | `new()` | `Self` | Create empty deployer |
 | `deploy_room(config)` | `Result<String, DeployError>` | Deploy a room from manifest |
-| `deploy_ensign(room_id, profile)` | `Result<String, DeployError>` | Attach ensign to room |
+| `deploy_ensign(room_id, profile)` | `Result<String, DeployError>` | Attach an ensign to a room, replacing any before |
 | `remove_room(room_id)` | `Result<(), DeployError>` | Remove a deployment |
-| `list_deployments()` | `Vec<Deployment>` | All current deployments |
+| `list_deployments()` | `Vec<Deployment>` | All current deployments, by room id |
 
 #### `RoomManifest`
 
-```rust
+```rust,ignore
 pub struct RoomManifest {
     pub room_id: String,
     pub dimensions: [f64; 3],
@@ -331,7 +342,7 @@ pub struct RoomManifest {
 
 #### `EnsignProfile`
 
-```rust
+```rust,ignore
 pub struct EnsignProfile {
     pub profile_name: String,
     pub model: String,
@@ -342,7 +353,7 @@ pub struct EnsignProfile {
 
 #### `Deployment`
 
-```rust
+```rust,ignore
 pub struct Deployment {
     pub room_id: String,
     pub manifest: RoomManifest,
@@ -370,12 +381,14 @@ Implements `Display` and `std::error::Error`.
 | Method | Returns | Description |
 |--------|---------|-------------|
 | `new()` | `Self` | Create debug toolkit |
-| `trace_message(msg_id)` | `Vec<TraceStep>` | Trace a message (3-step: router → processor → emitter) |
-| `verify_conservation()` | `ConservationReport` | Check conservation law |
+| `record_step(msg_id, step)` | `()` | Keep a trace step |
+| `record_flow(total_in, total_out)` | `bool` | Add energy in and out |
+| `trace_message(msg_id)` | `Vec<TraceStep>` | The recorded steps (empty if none) |
+| `verify_conservation()` | `ConservationReport` | Compare recorded input and output |
 
 #### `TraceStep`
 
-```rust
+```rust,ignore
 pub struct TraceStep {
     pub timestamp: u64,
     pub agent: String,
@@ -389,7 +402,7 @@ Renders as `[timestamp] agent action Nms X.XXJ`.
 
 #### `ConservationReport`
 
-```rust
+```rust,ignore
 pub struct ConservationReport {
     pub law_holds: bool,
     pub total_in: f64,
@@ -399,7 +412,7 @@ pub struct ConservationReport {
 }
 ```
 
-Renders with PASS/FAIL status.
+Renders PASS, FAIL, or UNKNOWN when nothing was recorded.
 
 ---
 
@@ -409,7 +422,7 @@ Renders with PASS/FAIL status.
 
 Every displayable type implements `Render`, which returns a pre-formatted ASCII string. The rendering follows a consistent pattern:
 
-```
+```text
 +------------------------------+
 | Label: value                 |
 | Label: value                 |
@@ -422,7 +435,7 @@ Composite types (like `ConstructStatus`) embed the rendered output of their sub-
 
 `ConservationStatus` uses a helper `render_bar(fraction, width)` that converts a 0.0–1.0 fraction into a visual bar:
 
-```
+```text
 [##########----------]  // 50% used, width=20
 ```
 
@@ -436,14 +449,14 @@ The bar is clamped to [0.0, 1.0] and rounded to the nearest whole cell.
 
 The deployer maintains a `HashMap<String, Deployment>`:
 
-1. `deploy_room()` — validates room_id is non-empty and doesn't already exist, then inserts
+1. `deploy_room()` — validates room_id is non-empty and new, dimensions finite and not negative, gravity finite, then inserts, dated in Unix seconds
 2. `deploy_ensign()` — validates the room exists, then attaches the profile
 3. `remove_room()` — validates the room exists, then removes
 4. `list_deployments()` — returns all values
 
 ### Debug Tracing
 
-`trace_message()` produces a fixed 3-step trace (router → processor → emitter) for non-empty message IDs. This is a simulation scaffold — in a real system, this would hook into the actual message pipeline.
+`ConstructDebug` returns what you record with `record_step` and `record_flow`. It does not watch a running system.
 
 ---
 
@@ -453,24 +466,17 @@ The deployer maintains a `HashMap<String, Deployment>`:
 
 The debug report checks:
 
-```
+```text
 |total_in - total_out| ≤ tolerance
 ```
 
-If the discrepancy is within tolerance, `law_holds = true`. The default verification reports:
-
-- `total_in = 1000.0`
-- `total_out = 999.999`
-- `discrepancy = 0.001`
-- `tolerance = 0.01`
-
-This demonstrates the pattern: near-perfect conservation with a small tolerance window.
+`law_holds` is true only when something was recorded and the difference is at most 0.01.
 
 ### Deadband Control
 
-The deadband controller status reports:
+The deadband status displays these values (it does not control anything):
 
-```
+```text
 lower_bound ≤ current_value ≤ upper_bound
 ```
 
@@ -480,7 +486,7 @@ The "deadband" is the range where no corrective action is taken. Values within `
 
 `ConservationStatus.degradation_level` is a 0.0–1.0 fraction:
 
-```
+```text
 degradation_level = how_degraded_the_system_is
 ```
 
@@ -488,9 +494,9 @@ Rendered as a percentage in the dashboard. This feeds into the broader LAU conse
 
 ### Penrose Correlations
 
-Tile correlations are simple Pearson-like coefficients:
+The library only displays the correlation you give it, expected to be a coefficient:
 
-```
+```text
 correlation ∈ [-1.0, 1.0]
 ```
 
@@ -500,7 +506,7 @@ Where 1.0 means tiles are perfectly correlated, -1.0 means anti-correlated, and 
 
 ## Testing
 
-The library includes **71 unit tests** covering:
+The tests cover:
 
 - All `EnsignState` and `CircuitState` variants and their render output
 - `RoomStatus`, `ConservationStatus`, `ProviderStatus`, `PortStatus` rendering
