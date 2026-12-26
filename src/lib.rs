@@ -180,7 +180,11 @@ pub struct ProviderStatus {
 
 impl Render for ProviderStatus {
     fn render(&self) -> String {
-        let avail = if self.available { "AVAILABLE" } else { "OFFLINE  " };
+        let avail = if self.available {
+            "AVAILABLE"
+        } else {
+            "OFFLINE  "
+        };
         format!(
             "+------------------------------+\n\
              | Provider: {:<18} |\n\
@@ -348,10 +352,7 @@ pub struct Tile {
 
 impl Render for Tile {
     fn render(&self) -> String {
-        format!(
-            "[{:>8}] {:<20} | {}",
-            self.timestamp, self.id, self.content
-        )
+        format!("[{:>8}] {:<20} | {}", self.timestamp, self.id, self.content)
     }
 }
 
@@ -495,10 +496,7 @@ impl Render for RoomInspection {
             self.room_config.room_id
         ));
         out.push_str("+========================================+\n");
-        out.push_str(&format!(
-            "| Ensign: {:<30}|\n",
-            self.ensign_status.render()
-        ));
+        out.push_str(&format!("| Ensign: {:<30}|\n", self.ensign_status.render()));
         out.push_str(&format!(
             "| Gravity: [{:>6.2}, {:>6.2}, {:>6.2}]       |\n",
             self.gravity_vector[0], self.gravity_vector[1], self.gravity_vector[2]
@@ -564,30 +562,33 @@ impl ConstructInspector {
     /// If the room is not known, returns a default offline inspection.
     #[must_use]
     pub fn inspect_room(&self, room_id: &str) -> RoomInspection {
-        self.known_rooms.get(room_id).cloned().unwrap_or_else(|| RoomInspection {
-            room_config: RoomConfig {
-                room_id: room_id.to_string(),
-                dimensions: [0.0, 0.0, 0.0],
-                max_tiles: 0,
-                gravity_setting: 0.0,
-            },
-            ensign_status: EnsignState::Offline,
-            recent_tiles: Vec::new(),
-            gravity_vector: [0.0, 0.0, 0.0],
-            deadband_status: DeadbandStatus {
-                active: false,
-                lower_bound: 0.0,
-                upper_bound: 0.0,
-                current_value: 0.0,
-            },
-            provenance_entries: Vec::new(),
-            circuit_status: CircuitStatus {
-                state: CircuitState::Open,
-                load: 0.0,
-                temperature: 0.0,
-            },
-            penrose_correlations: Vec::new(),
-        })
+        self.known_rooms
+            .get(room_id)
+            .cloned()
+            .unwrap_or_else(|| RoomInspection {
+                room_config: RoomConfig {
+                    room_id: room_id.to_string(),
+                    dimensions: [0.0, 0.0, 0.0],
+                    max_tiles: 0,
+                    gravity_setting: 0.0,
+                },
+                ensign_status: EnsignState::Offline,
+                recent_tiles: Vec::new(),
+                gravity_vector: [0.0, 0.0, 0.0],
+                deadband_status: DeadbandStatus {
+                    active: false,
+                    lower_bound: 0.0,
+                    upper_bound: 0.0,
+                    current_value: 0.0,
+                },
+                provenance_entries: Vec::new(),
+                circuit_status: CircuitStatus {
+                    state: CircuitState::Open,
+                    load: 0.0,
+                    temperature: 0.0,
+                },
+                penrose_correlations: Vec::new(),
+            })
     }
 }
 
